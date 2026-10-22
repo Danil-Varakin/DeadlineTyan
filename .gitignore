@@ -1,0 +1,23 @@
+# Секреты
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Данные и логи бота
+data/
+logs/
+*.db
+*.db-wal
+*.db-shm
+
+# IDE и ОС
+.vscode/
+.idea/
+.DS_Store
