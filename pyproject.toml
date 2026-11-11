@@ -1,0 +1,39 @@
+[project]
+name = "deadline-tyan"
+version = "0.1.0"
+description = "Telegram-бот учебной группы: расписание, дедлайны и напоминания"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "aiogram>=3.31,<4",
+    "aiohttp-socks>=0.10",
+    "aiosqlite>=0.20",
+    "alembic>=1.13",
+    "apscheduler>=3.11,<4",
+    "pydantic-settings>=2",
+    "sqlalchemy[asyncio]>=2.0,<2.1",
+    "tzdata",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.6",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "ASYNC", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # кириллица в строках и комментариях
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff.lint.per-file-ignores]
+"migrations/versions/*" = ["E501"]
