@@ -1,0 +1,15 @@
+[Unit]
+Description=Deadline-Tyan Telegram bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=bot
+WorkingDirectory=/home/bot/deadline-tyan
+EnvironmentFile=/home/bot/deadline-tyan/.env
+ExecStart=/home/bot/deadline-tyan/.venv/bin/python -m bot
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
