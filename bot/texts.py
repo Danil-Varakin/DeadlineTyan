@@ -114,3 +114,185 @@ def discipline_card(
         "• ничего не горит 🎉"
     ]
     return "\n".join(lines)
+
+
+# --- Ошибки ввода ---
+ERR_EMPTY = "Тут пусто 🙈 Напиши хоть что-нибудь."
+ERR_SLASH = "Название не может начинаться с «/» — так выглядят команды. Попробуй иначе."
+ERR_TEACHER = "В имени преподавателя могут быть только буквы, пробел, точка, дефис и апостроф."
+ERR_TIME_FORMAT = "Не понимаю время 🤔 Напиши так: <code>09:00–10:30</code> (можно через дефис)."
+ERR_TIME_ORDER = "Пара заканчивается раньше, чем начинается? Так не бывает 🙃 Проверь время."
+ERR_LINK = "Ссылка должна начинаться с http:// или https:// и быть без пробелов."
+ERR_DATE_FORMAT = (
+    "Не понимаю дату 🤔 Напиши так: <code>25.10.2026 18:00</code> "
+    "или просто <code>25.10.2026</code> (тогда до 23:59)."
+)
+ERR_DATE_INVALID = "Такой даты в календаре нет 📅 Проверь число и месяц."
+ERR_DATE_PAST = "Этот срок уже прошёл ⌛ Укажи дату в будущем."
+SEND_TEXT = "Пришли, пожалуйста, обычным текстом ✍️"
+PRESS_BUTTON = "Нажми кнопку под сообщением выше 👆"
+
+
+def err_too_long(limit: int) -> str:
+    return f"Слишком длинно 😵 Максимум — {limit} символов."
+
+
+# --- Кнопки диалогов ---
+BTN_CANCEL = "✖️ Отмена"
+BTN_SKIP = "⏭ Пропустить"
+BTN_SAVE = "✅ Сохранить"
+BTN_SAVE_ANYWAY = "✅ Сохранить всё равно"
+BTN_CHANGE_TIME = "🕒 Изменить время"
+BTN_OTHER_TASK = "✅ Это другое задание, сохранить"
+BTN_OFFLINE = "🏫 Очно"
+BTN_ONLINE = "💻 Дистанционно"
+BTN_ADD_DISCIPLINE = "➕ Добавить дисциплину"
+
+CANCELLED = "Отменила, ничего не сохранила 👌"
+SAVE_FAILED = "Не получилось сохранить — похоже, такая запись только что появилась. Проверь список."
+
+# --- Дисциплины: добавление ---
+ASK_DISCIPLINE_NAME = "Как называется дисциплина? ✍️"
+ASK_TEACHER = "Кто ведёт? Напиши ФИО преподавателя или нажми «Пропустить»."
+
+
+def discipline_exists(name: str) -> str:
+    return f"Такая дисциплина уже есть: <b>{q(name)}</b>. Давай придумаем другое название?"
+
+
+def discipline_summary(name: str, teacher: str | None) -> str:
+    return (
+        "Проверь, всё верно?\n\n"
+        f"📚 <b>{q(name)}</b>\n"
+        f"👩‍🏫 Преподаватель: {q(teacher) if teacher else TEACHER_UNKNOWN}"
+    )
+
+
+def discipline_saved(name: str) -> str:
+    return f"Записала! Дисциплина <b>{q(name)}</b> добавлена 🌸"
+
+
+# --- Пары: добавление ---
+ASK_WEEKDAY = "В какой день пара?"
+ASK_TIME = "Во сколько? Напиши начало и конец: <code>09:00–10:30</code>"
+ASK_LESSON_DISCIPLINE = "Какая дисциплина?"
+NO_DISCIPLINES = "Сначала нужна хотя бы одна дисциплина — без неё пару не к чему привязать."
+ASK_FORMAT = "Как проходит пара?"
+ASK_ROOM = "В какой аудитории? 🏫"
+ASK_LINK = "Пришли ссылку на занятие 🔗"
+
+
+def lesson_exists(line: str) -> str:
+    return f"Такая пара уже есть:\n• {line}\n\nМожно изменить время или отменить."
+
+
+def lesson_overlaps(lines: list[str]) -> str:
+    items = "\n".join(f"• {line}" for line in lines)
+    return f"В это время уже стоит:\n{items}\n\nМожет, это подгруппы? Сохранить всё равно?"
+
+
+def lesson_summary(weekday: int, hours: str, discipline: str, place: str) -> str:
+    return (
+        "Проверь, всё верно?\n\n"
+        f"🗓 {WEEKDAYS_FULL[weekday]}, {hours}\n"
+        f"📚 {q(discipline)}\n"
+        f"📍 {place}"
+    )
+
+
+def lesson_saved(weekday: int, hours: str, discipline: str) -> str:
+    return f"Записала! {WEEKDAYS_SHORT[weekday]} {hours} — <b>{q(discipline)}</b> 🌸"
+
+
+def place_label(fmt: str, room: str | None, link: str | None) -> str:
+    if fmt == FORMAT_ONLINE:
+        return f"{FORMAT_ONLINE_LABEL}, {q(link)}"
+    return f"{FORMAT_OFFLINE_LABEL}, ауд. {q(room)}"
+
+
+# --- Расписание: на сегодня ---
+NO_LESSONS_TODAY = "Сегодня пар нет. Отдыхай, ты заслужил(а)! 😴"
+
+
+def today_schedule(weekday: int, lessons: list[Lesson]) -> str:
+    lines = [f"📅 <b>Сегодня, {WEEKDAYS_FULL[weekday].lower()}</b>", ""]
+    for lesson in lessons:
+        teacher = lesson.discipline.teacher
+        lines.append(
+            f"🕒 <b>{fmt_time(lesson.start_time)}–{fmt_time(lesson.end_time)}</b> "
+            f"{q(lesson.discipline.name)}"
+        )
+        if teacher:
+            lines.append(f"👩‍🏫 {q(teacher)}")
+        lines.append(f"📍 {lesson_place(lesson)}")
+        lines.append("")
+    return "\n".join(lines).rstrip()
+
+
+# --- Дедлайны: добавление ---
+ASK_DEADLINE_DISCIPLINE = "По какой дисциплине дедлайн?"
+ASK_DEADLINE_TITLE = "Что сдаём? Напиши название задания ✍️"
+ASK_DUE = (
+    "Когда срок? Напиши <code>ДД.ММ.ГГГГ ЧЧ:ММ</code> "
+    "или просто <code>ДД.ММ.ГГГГ</code> (тогда до 23:59)."
+)
+ASK_DESCRIPTION = "Добавь описание или ссылку на задание — или нажми «Пропустить»."
+
+
+def deadline_exact_duplicate(title: str, due: datetime) -> str:
+    return (
+        f"Такой дедлайн уже есть: <b>{q(title)}</b> — до {fmt_datetime(due)}.\n"
+        "Укажи другой срок или отмени."
+    )
+
+
+def deadline_same_title(items: list[tuple[str, datetime]]) -> str:
+    lines = "\n".join(f"• {q(title)} — до {fmt_datetime(due)}" for title, due in items)
+    return f"С таким названием уже есть:\n{lines}\n\nЭто другое задание?"
+
+
+def deadline_summary(discipline: str, title: str, due: datetime, description: str | None) -> str:
+    text = (
+        "Проверь, всё верно?\n\n"
+        f"📌 <b>{q(title)}</b>\n"
+        f"📚 {q(discipline)}\n"
+        f"⏰ до {fmt_datetime(due)}"
+    )
+    if description:
+        text += f"\n📝 {q(description)}"
+    return text
+
+
+def deadline_saved(title: str, discipline: str, due: datetime) -> str:
+    return (
+        f"Записала! <b>{q(title)}</b> по {q(discipline)} — до {fmt_datetime(due)}. "
+        "Не подведи, а то обижусь 😤"
+    )
+
+
+# --- Дедлайны: просмотр ---
+DEADLINES_ACTUAL_TITLE = "🔥 <b>Актуальные дедлайны</b>\nОт ближайшего к дальнему."
+DEADLINES_ACTUAL_EMPTY = "🎉 Дедлайнов нет! Можно выдохнуть… пока что."
+DEADLINE_NOT_FOUND = "Ой, такого дедлайна уже нет. Наверное, его только что удалили."
+URGENCY_EMOJI = {"high": "🔴", "medium": "🟡", "low": "🟢"}
+URGENCY_LABEL = {"high": "🔴 срочно", "medium": "🟡 скоро", "low": "🟢 не горит"}
+
+
+def deadline_button(title: str, due: datetime, urgency: str | None) -> str:
+    mark = f"{URGENCY_EMOJI[urgency]} " if urgency else ""
+    return f"{mark}{title} — {fmt_datetime(due)}"
+
+
+def deadline_card(deadline: Deadline, due: datetime, urgency: str | None) -> str:
+    lines = [
+        f"📌 <b>{q(deadline.title)}</b>",
+        f"📚 {q(deadline.discipline.name)}",
+        f"⏰ до {fmt_datetime(due)}",
+    ]
+    if urgency:
+        lines.append(URGENCY_LABEL[urgency])
+    else:
+        lines.append("🗄 в архиве")
+    if deadline.description:
+        lines += ["", f"📝 {q(deadline.description)}"]
+    return "\n".join(lines)
