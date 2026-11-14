@@ -44,3 +44,10 @@ class Act(CallbackData, prefix="act"):
 
 class Noop(CallbackData, prefix="noop"):
     """Кнопка без действия (счётчик страниц)."""
+
+
+class Dlg(CallbackData, prefix="g"):
+    """Кнопки шагов диалога: выбор, «Пропустить», «Сохранить», «Отмена»."""
+
+    action: str  # cancel / skip / save / wd / disc / fmt / anyway / retime / other
+    value: str = ""

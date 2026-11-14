@@ -4,8 +4,8 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from bot import texts
-from bot.db.models import Discipline
-from bot.keyboards.callbacks import Act, Item, Nav, Section
+from bot.db.models import FORMAT_OFFLINE, FORMAT_ONLINE, Discipline
+from bot.keyboards.callbacks import Act, Dlg, Item, Nav, Section
 from bot.keyboards.pagination import Page, pagination_row
 
 
@@ -80,3 +80,117 @@ def deadlines_menu(is_admin: bool) -> InlineKeyboardMarkup:
 
 def back_to(section: Section) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[_button(texts.BTN_BACK, Nav(section=section))]])
+
+
+# --- Диалоги ---
+
+
+def _dlg(text: str, action: str, value: str = "") -> InlineKeyboardButton:
+    return _button(text, Dlg(action=action, value=value))
+
+
+def cancel() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[_dlg(texts.BTN_CANCEL, "cancel")]])
+
+
+def skip_cancel() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[_dlg(texts.BTN_SKIP, "skip"), _dlg(texts.BTN_CANCEL, "cancel")]]
+    )
+
+
+def confirm() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[_dlg(texts.BTN_SAVE, "save"), _dlg(texts.BTN_CANCEL, "cancel")]]
+    )
+
+
+def weekdays() -> InlineKeyboardMarkup:
+    days = [_dlg(name, "wd", str(num)) for num, name in texts.WEEKDAYS_SHORT.items()]
+    return InlineKeyboardMarkup(
+        inline_keyboard=[days[:4], days[4:], [_dlg(texts.BTN_CANCEL, "cancel")]]
+    )
+
+
+def discipline_choice(disciplines: list[Discipline]) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for discipline in disciplines:
+        builder.button(
+            text=discipline.name, callback_data=Dlg(action="disc", value=str(discipline.id))
+        )
+    builder.adjust(2)
+    builder.row(_dlg(texts.BTN_CANCEL, "cancel"))
+    return builder.as_markup()
+
+
+def no_disciplines() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [_button(texts.BTN_ADD_DISCIPLINE, Act(section=Section.disc, action="add"))],
+            [_dlg(texts.BTN_CANCEL, "cancel")],
+        ]
+    )
+
+
+def lesson_format() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                _dlg(texts.BTN_OFFLINE, "fmt", FORMAT_OFFLINE),
+                _dlg(texts.BTN_ONLINE, "fmt", FORMAT_ONLINE),
+            ],
+            [_dlg(texts.BTN_CANCEL, "cancel")],
+        ]
+    )
+
+
+def lesson_exists() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[_dlg(texts.BTN_CHANGE_TIME, "retime"), _dlg(texts.BTN_CANCEL, "cancel")]]
+    )
+
+
+def lesson_overlaps() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [_dlg(texts.BTN_SAVE_ANYWAY, "anyway")],
+            [_dlg(texts.BTN_CHANGE_TIME, "retime"), _dlg(texts.BTN_CANCEL, "cancel")],
+        ]
+    )
+
+
+def other_task() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[_dlg(texts.BTN_OTHER_TASK, "other")], [_dlg(texts.BTN_CANCEL, "cancel")]]
+    )
+
+
+def after_dialog(section: Section) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[_button(texts.BTN_BACK, Nav(section=section)), menu_button()]]
+    )
+
+
+# --- Дедлайны ---
+
+
+def deadlines_list(page: Page[tuple[int, str]], section: Section) -> InlineKeyboardMarkup:
+    """page.items — (id, текст кнопки)."""
+    builder = InlineKeyboardBuilder()
+    for deadline_id, label in page.items:
+        builder.row(_button(label, Item(section=section, id=deadline_id)))
+    if row := pagination_row(page, lambda p: Nav(section=section, page=p)):
+        builder.row(*row)
+    builder.row(_button(texts.BTN_BACK, Nav(section=Section.dl_menu)))
+    return builder.as_markup()
+
+
+def deadline_card(deadline_id: int, back: Section, is_admin: bool) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    if is_admin:
+        builder.row(
+            _button(texts.BTN_EDIT, Act(section=Section.deadline, action="edit", id=deadline_id)),
+            _button(texts.BTN_DELETE, Act(section=Section.deadline, action="del", id=deadline_id)),
+        )
+    builder.row(_button(texts.BTN_BACK, Nav(section=back)))
+    return builder.as_markup()

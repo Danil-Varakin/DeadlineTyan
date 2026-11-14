@@ -1,15 +1,27 @@
 from aiogram import Router
 
-from bot.handlers import admin, deadlines, disciplines, errors, fallback, schedule, start
+from bot.handlers import (
+    admin,
+    deadlines,
+    dialogs,
+    disciplines,
+    errors,
+    fallback,
+    schedule,
+    start,
+)
 
 router = Router(name="root")
-# Порядок важен: админские действия раньше отказа, fallback — последним
+# Порядок важен: просмотр → шаги диалогов → общие для диалогов → прочие
+# админские действия и отказ → fallback последним
 router.include_routers(
     errors.router,
     start.router,
     disciplines.router,
     schedule.router,
     deadlines.router,
+    disciplines.admin,
+    dialogs.router,
     admin.router,
     fallback.router,
 )

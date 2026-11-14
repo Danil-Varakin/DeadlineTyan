@@ -1,19 +1,16 @@
-"""Админские действия (Act). Фильтр IsAdmin стоит на всём роутере;
+"""Админские действия, которые не поймали роутеры разделов, и отказ не-админам.
 Act от не-админа проваливается в denied() и отклоняется, БД не меняется."""
 
 from aiogram import Router
 from aiogram.types import CallbackQuery
 
 from bot import texts
-from bot.filters.admin import IsAdmin
+from bot.filters.admin import admin_router
 from bot.keyboards.callbacks import Act
 
 # Хендлеры родителя срабатывают раньше вложенных роутеров, поэтому
 # отказ — отдельный роутер-сосед, подключённый после админского
-admin_only = Router(name="admin_only")
-admin_only.callback_query.filter(IsAdmin())
-admin_only.message.filter(IsAdmin())
-
+admin_only = admin_router("admin_only")
 denied_router = Router(name="admin_denied")
 
 router = Router(name="admin")
