@@ -21,6 +21,7 @@ router.include_routers(
     schedule.router,
     deadlines.router,
     disciplines.admin,
+    schedule.admin,
     deadlines.admin,
     dialogs.router,
     admin.router,

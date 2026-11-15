@@ -1,15 +1,31 @@
-"""Раздел «Расписание»."""
+"""Расписание: «На сегодня» (для всех), добавление пары (админ)."""
+
+import logging
+from datetime import time
 
 from aiogram import F, Router
-from aiogram.types import CallbackQuery
+from aiogram.fsm.context import FSMContext
+from aiogram.types import CallbackQuery, Message
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot import texts
-from bot.db.models import User
+from bot.db.models import FORMAT_OFFLINE, FORMAT_ONLINE, Lesson, User
+from bot.db.repositories import disciplines as disciplines_repo
+from bot.db.repositories import lessons as lessons_repo
+from bot.filters.admin import admin_router
 from bot.handlers.common import show
+from bot.handlers.dialogs import start_dialog
 from bot.keyboards import builders
-from bot.keyboards.callbacks import Nav, Section
+from bot.keyboards.callbacks import Act, Dlg, Nav, Section
+from bot.services import validation
+from bot.services.clock import Clock
+from bot.services.validation import InvalidInput
+from bot.states import AddLesson
 
+log = logging.getLogger(__name__)
 router = Router(name="schedule")
+admin = admin_router("schedule_admin")
 
 
 @router.callback_query(Nav.filter(F.section == Section.sched))
@@ -20,3 +36,162 @@ async def schedule_menu(call: CallbackQuery, user: User) -> None:
 @router.callback_query(Nav.filter(F.section.in_({Section.today, Section.week, Section.lessons})))
 async def not_ready(call: CallbackQuery) -> None:
     await call.answer(texts.COMING_SOON, show_alert=True)
+
+
+# --- Добавление пары ---
+
+
+def _hours(data: dict) -> str:
+    return f"{data['start']}–{data['end']}"
+
+
+def _times(data: dict) -> tuple[time, time]:
+    return time.fromisoformat(data["start"]), time.fromisoformat(data["end"])
+
+
+@admin.callback_query(Act.filter((F.section == Section.lessons) & (F.action == "add")))
+async def add_start(call: CallbackQuery, state: FSMContext) -> None:
+    await start_dialog(
+        call, state, AddLesson.weekday, Section.sched, texts.ASK_WEEKDAY, builders.weekdays()
+    )
+
+
+@admin.callback_query(AddLesson.weekday, Dlg.filter(F.action == "wd"))
+async def add_weekday(call: CallbackQuery, callback_data: Dlg, state: FSMContext) -> None:
+    weekday = int(callback_data.value)
+    if weekday not in texts.WEEKDAYS_SHORT:
+        await call.answer()
+        return
+    await state.update_data(weekday=weekday)
+    await state.set_state(AddLesson.time)
+    await show(call, texts.ASK_TIME, builders.cancel())
+
+
+@admin.message(AddLesson.time, F.text)
+async def add_time(message: Message, state: FSMContext, session: AsyncSession) -> None:
+    try:
+        start, end = validation.time_range(message.text)
+    except InvalidInput as exc:
+        await message.answer(exc.message, reply_markup=builders.cancel())
+        return
+    await state.update_data(start=texts.fmt_time(start), end=texts.fmt_time(end))
+    disciplines = await disciplines_repo.list_all(session)
+    if not disciplines:
+        await state.clear()
+        await message.answer(texts.NO_DISCIPLINES, reply_markup=builders.no_disciplines())
+        return
+    await state.set_state(AddLesson.discipline)
+    await message.answer(
+        texts.ASK_LESSON_DISCIPLINE, reply_markup=builders.discipline_choice(disciplines)
+    )
+
+
+@admin.callback_query(AddLesson.discipline, Dlg.filter(F.action == "disc"))
+async def add_discipline(
+    call: CallbackQuery, callback_data: Dlg, state: FSMContext, session: AsyncSession
+) -> None:
+    discipline = await disciplines_repo.get(session, int(callback_data.value))
+    if discipline is None:
+        await call.answer(texts.DISCIPLINE_NOT_FOUND, show_alert=True)
+        return
+    await state.update_data(discipline_id=discipline.id, discipline_name=discipline.name)
+    data = await state.get_data()
+    start, end = _times(data)
+
+    # Точный дубль не сохраняем; пересечение — только предупреждаем (бывают подгруппы)
+    if exact := await lessons_repo.find_exact(session, data["weekday"], start, discipline.id):
+        await state.set_state(AddLesson.conflict)
+        await show(call, texts.lesson_exists(_line(exact)), builders.lesson_exists())
+        return
+    if overlaps := await lessons_repo.find_overlapping(session, data["weekday"], start, end):
+        await state.set_state(AddLesson.conflict)
+        await show(
+            call,
+            texts.lesson_overlaps([_line(lesson) for lesson in overlaps]),
+            builders.lesson_overlaps(),
+        )
+        return
+    await _ask_format(call, state)
+
+
+def _line(lesson: Lesson) -> str:
+    return f"{texts.lesson_line(lesson, with_weekday=True)} — {texts.q(lesson.discipline.name)}"
+
+
+@admin.callback_query(AddLesson.conflict, Dlg.filter(F.action == "retime"))
+async def add_retime(call: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(AddLesson.time)
+    await show(call, texts.ASK_TIME, builders.cancel())
+
+
+@admin.callback_query(AddLesson.conflict, Dlg.filter(F.action == "anyway"))
+async def add_anyway(call: CallbackQuery, state: FSMContext) -> None:
+    await _ask_format(call, state)
+
+
+async def _ask_format(call: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(AddLesson.format)
+    await show(call, texts.ASK_FORMAT, builders.lesson_format())
+
+
+@admin.callback_query(AddLesson.format, Dlg.filter(F.action == "fmt"))
+async def add_format(call: CallbackQuery, callback_data: Dlg, state: FSMContext) -> None:
+    if callback_data.value not in (FORMAT_OFFLINE, FORMAT_ONLINE):
+        await call.answer()
+        return
+    await state.update_data(format=callback_data.value)
+    await state.set_state(AddLesson.place)
+    prompt = texts.ASK_ROOM if callback_data.value == FORMAT_OFFLINE else texts.ASK_LINK
+    await show(call, prompt, builders.cancel())
+
+
+@admin.message(AddLesson.place, F.text)
+async def add_place(message: Message, state: FSMContext) -> None:
+    data = await state.get_data()
+    try:
+        if data["format"] == FORMAT_OFFLINE:
+            room, link = validation.room(message.text), None
+        else:
+            room, link = None, validation.link(message.text)
+    except InvalidInput as exc:
+        await message.answer(exc.message, reply_markup=builders.cancel())
+        return
+    await state.update_data(room=room, link=link)
+    await state.set_state(AddLesson.confirm)
+    place = texts.place_label(data["format"], room, link)
+    await message.answer(
+        texts.lesson_summary(data["weekday"], _hours(data), data["discipline_name"], place),
+        reply_markup=builders.confirm(),
+    )
+
+
+@admin.callback_query(AddLesson.confirm, Dlg.filter(F.action == "save"))
+async def add_save(
+    call: CallbackQuery, state: FSMContext, session: AsyncSession, user: User, clock: Clock
+) -> None:
+    data = await state.get_data()
+    await state.clear()
+    start, end = _times(data)
+    lesson = Lesson(
+        discipline_id=data["discipline_id"],
+        weekday=data["weekday"],
+        start_time=start,
+        end_time=end,
+        format=data["format"],
+        room=data["room"],
+        link=data["link"],
+        created_at=clock.utcnow(),
+    )
+    try:
+        await lessons_repo.add(session, lesson)
+    except IntegrityError:
+        # Дубль, появившийся за время диалога, или удалённая дисциплина
+        await session.rollback()
+        await show(call, texts.SAVE_FAILED, builders.after_dialog(Section.sched))
+        return
+    log.info("Админ %s добавил пару id=%s", user.telegram_id, lesson.id)
+    await show(
+        call,
+        texts.lesson_saved(data["weekday"], _hours(data), data["discipline_name"]),
+        builders.after_dialog(Section.sched),
+    )
