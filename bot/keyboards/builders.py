@@ -44,7 +44,6 @@ def discipline_card(discipline_id: int, is_admin: bool) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     if is_admin:
         builder.row(
-            _button(texts.BTN_EDIT, Act(section=Section.disc, action="edit", id=discipline_id)),
             _button(texts.BTN_DELETE, Act(section=Section.disc, action="del", id=discipline_id)),
         )
     builder.row(_button(texts.BTN_BACK, Nav(section=Section.disc)))
@@ -189,8 +188,52 @@ def deadline_card(deadline_id: int, back: Section, is_admin: bool) -> InlineKeyb
     builder = InlineKeyboardBuilder()
     if is_admin:
         builder.row(
-            _button(texts.BTN_EDIT, Act(section=Section.deadline, action="edit", id=deadline_id)),
             _button(texts.BTN_DELETE, Act(section=Section.deadline, action="del", id=deadline_id)),
         )
     builder.row(_button(texts.BTN_BACK, Nav(section=back)))
     return builder.as_markup()
+
+
+# --- Расписание ---
+
+
+def lessons_list(page: Page[tuple[int, str]]) -> InlineKeyboardMarkup:
+    """page.items — (id, текст кнопки)."""
+    builder = InlineKeyboardBuilder()
+    for lesson_id, label in page.items:
+        builder.row(_button(label, Item(section=Section.lessons, id=lesson_id)))
+    if row := pagination_row(page, lambda p: Nav(section=Section.lessons, page=p)):
+        builder.row(*row)
+    builder.row(_button(texts.BTN_ADD, Act(section=Section.lessons, action="add")))
+    builder.row(_button(texts.BTN_BACK, Nav(section=Section.sched)))
+    return builder.as_markup()
+
+
+def lesson_card(lesson_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                _button(texts.BTN_DELETE, Act(section=Section.lessons, action="del", id=lesson_id)),
+            ],
+            [_button(texts.BTN_BACK, Nav(section=Section.lessons))],
+        ]
+    )
+
+
+def card_button(section: Section, record_id: int) -> InlineKeyboardButton:
+    return _button(texts.BTN_BACK, Item(section=section, id=record_id))
+
+
+def back_to_card(section: Section, record_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[card_button(section, record_id), menu_button()]])
+
+
+def confirm_delete(section: Section, record_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                _button(texts.BTN_YES_DELETE, Act(section=section, action="del_yes", id=record_id)),
+                _button(texts.BTN_NO, Item(section=section, id=record_id)),
+            ]
+        ]
+    )

@@ -17,7 +17,8 @@ from bot.filters.admin import admin_router
 from bot.handlers.common import show
 from bot.handlers.dialogs import start_dialog
 from bot.keyboards import builders
-from bot.keyboards.callbacks import Act, Dlg, Nav, Section
+from bot.keyboards.callbacks import Act, Dlg, Item, Nav, Section
+from bot.keyboards.pagination import paginate
 from bot.services import validation
 from bot.services.clock import Clock
 from bot.services.validation import InvalidInput
@@ -33,9 +34,33 @@ async def schedule_menu(call: CallbackQuery, user: User) -> None:
     await show(call, texts.SCHEDULE_TITLE, builders.schedule_menu(user.is_admin))
 
 
-@router.callback_query(Nav.filter(F.section.in_({Section.today, Section.week, Section.lessons})))
+@router.callback_query(Nav.filter(F.section.in_({Section.today, Section.week})))
 async def not_ready(call: CallbackQuery) -> None:
     await call.answer(texts.COMING_SOON, show_alert=True)
+
+
+# --- Все пары и карточка пары (только админ: студенту хватает «сегодня» и «недели») ---
+
+
+@admin.callback_query(Nav.filter(F.section == Section.lessons))
+async def all_lessons(call: CallbackQuery, callback_data: Nav, session: AsyncSession) -> None:
+    lessons = await lessons_repo.list_all(session)
+    if not lessons:
+        await show(call, texts.ALL_LESSONS_EMPTY, builders.lessons_list(paginate([], 0)))
+        return
+    items = [(lesson.id, texts.lesson_button(lesson)) for lesson in lessons]
+    await show(
+        call, texts.ALL_LESSONS_TITLE, builders.lessons_list(paginate(items, callback_data.page))
+    )
+
+
+@admin.callback_query(Item.filter(F.section == Section.lessons))
+async def lesson_card(call: CallbackQuery, callback_data: Item, session: AsyncSession) -> None:
+    lesson = await lessons_repo.get(session, callback_data.id)
+    if lesson is None:
+        await show(call, texts.LESSON_NOT_FOUND, builders.back_to(Section.lessons))
+        return
+    await show(call, texts.lesson_card(lesson), builders.lesson_card(lesson.id))
 
 
 # --- Добавление пары ---
@@ -101,21 +126,19 @@ async def add_discipline(
     # Точный дубль не сохраняем; пересечение — только предупреждаем (бывают подгруппы)
     if exact := await lessons_repo.find_exact(session, data["weekday"], start, discipline.id):
         await state.set_state(AddLesson.conflict)
-        await show(call, texts.lesson_exists(_line(exact)), builders.lesson_exists())
+        await show(
+            call, texts.lesson_exists(texts.lesson_with_discipline(exact)), builders.lesson_exists()
+        )
         return
     if overlaps := await lessons_repo.find_overlapping(session, data["weekday"], start, end):
         await state.set_state(AddLesson.conflict)
         await show(
             call,
-            texts.lesson_overlaps([_line(lesson) for lesson in overlaps]),
+            texts.lesson_overlaps([texts.lesson_with_discipline(lesson) for lesson in overlaps]),
             builders.lesson_overlaps(),
         )
         return
     await _ask_format(call, state)
-
-
-def _line(lesson: Lesson) -> str:
-    return f"{texts.lesson_line(lesson, with_weekday=True)} — {texts.q(lesson.discipline.name)}"
 
 
 @admin.callback_query(AddLesson.conflict, Dlg.filter(F.action == "retime"))

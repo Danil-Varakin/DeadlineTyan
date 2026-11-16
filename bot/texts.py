@@ -214,19 +214,20 @@ def place_label(fmt: str, room: str | None, link: str | None) -> str:
 NO_LESSONS_TODAY = "Сегодня пар нет. Отдыхай, ты заслужил(а)! 😴"
 
 
+def lesson_block(lesson: Lesson) -> str:
+    lines = [
+        f"🕒 <b>{fmt_time(lesson.start_time)}–{fmt_time(lesson.end_time)}</b> "
+        f"{q(lesson.discipline.name)}"
+    ]
+    if lesson.discipline.teacher:
+        lines.append(f"👩‍🏫 {q(lesson.discipline.teacher)}")
+    lines.append(f"📍 {lesson_place(lesson)}")
+    return "\n".join(lines)
+
+
 def today_schedule(weekday: int, lessons: list[Lesson]) -> str:
-    lines = [f"📅 <b>Сегодня, {WEEKDAYS_FULL[weekday].lower()}</b>", ""]
-    for lesson in lessons:
-        teacher = lesson.discipline.teacher
-        lines.append(
-            f"🕒 <b>{fmt_time(lesson.start_time)}–{fmt_time(lesson.end_time)}</b> "
-            f"{q(lesson.discipline.name)}"
-        )
-        if teacher:
-            lines.append(f"👩‍🏫 {q(teacher)}")
-        lines.append(f"📍 {lesson_place(lesson)}")
-        lines.append("")
-    return "\n".join(lines).rstrip()
+    header = f"📅 <b>Сегодня, {WEEKDAYS_FULL[weekday].lower()}</b>"
+    return "\n\n".join([header, *(lesson_block(lesson) for lesson in lessons)])
 
 
 # --- Дедлайны: добавление ---
@@ -291,8 +292,61 @@ def deadline_card(deadline: Deadline, due: datetime, urgency: str | None) -> str
     ]
     if urgency:
         lines.append(URGENCY_LABEL[urgency])
-    else:
-        lines.append("🗄 в архиве")
     if deadline.description:
         lines += ["", f"📝 {q(deadline.description)}"]
     return "\n".join(lines)
+
+
+# --- Напоминания в группу ---
+
+
+ALL_LESSONS_TITLE = "📋 <b>Все пары</b>\nВыбери пару, чтобы изменить или удалить."
+ALL_LESSONS_EMPTY = "📋 Пар пока нет. Добавь первую!"
+LESSON_NOT_FOUND = "Ой, такой пары уже нет. Наверное, её только что удалили."
+
+
+def lesson_with_discipline(lesson: Lesson) -> str:
+    return f"{lesson_line(lesson, with_weekday=True)} — {q(lesson.discipline.name)}"
+
+
+def lesson_button(lesson: Lesson) -> str:
+    return (
+        f"{WEEKDAYS_SHORT[lesson.weekday]} {fmt_time(lesson.start_time)} — {lesson.discipline.name}"
+    )
+
+
+def lesson_card(lesson: Lesson) -> str:
+    return f"🗓 <b>{WEEKDAYS_FULL[lesson.weekday]}</b>\n{lesson_block(lesson)}"
+
+
+# --- Архив ---
+BTN_YES_DELETE = "🗑 Да, удалить"
+BTN_NO = "↩️ Нет"
+DELETED = "Удалено! Этой записи больше нет, как и моих нервов после сессии 🫠"
+
+
+def confirm_delete_discipline(name: str) -> str:
+    return f"Удалить дисциплину <b>{q(name)}</b>?"
+
+
+def confirm_delete_lesson(line: str) -> str:
+    return f"Удалить пару?\n{line}"
+
+
+def confirm_delete_deadline(title: str, due: datetime) -> str:
+    return f"Удалить дедлайн <b>{q(title)}</b> (до {fmt_datetime(due)})?"
+
+
+def discipline_has_links(name: str, lessons: int, deadlines: int) -> str:
+    parts = []
+    if lessons:
+        parts.append(f"пар: {lessons}")
+    if deadlines:
+        parts.append(f"дедлайнов (включая архив): {deadlines}")
+    return (
+        f"Не могу удалить <b>{q(name)}</b> — к ней привязаны {', '.join(parts)}.\n"
+        "Сначала удали или перенеси их на другую дисциплину."
+    )
+
+
+# --- Изменение ---
