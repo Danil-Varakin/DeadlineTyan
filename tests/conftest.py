@@ -3,11 +3,15 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
+from aiogram import Bot
+from aiogram.fsm.storage.memory import MemoryStorage
 from alembic import command
 from alembic.config import Config
 
 from bot.db.base import create_engine, create_session_factory
+from bot.dispatcher import create_dispatcher
 from bot.services.clock import Clock
+from tests.tg import FakeSession, Feeder, make_settings
 
 ROOT = Path(__file__).resolve().parent.parent
 MSK = ZoneInfo("Europe/Moscow")
@@ -52,3 +56,26 @@ async def session_factory(db_url: str):
 async def session(session_factory):
     async with session_factory() as session:
         yield session
+
+
+@pytest.fixture
+def fake() -> FakeSession:
+    return FakeSession()
+
+
+@pytest.fixture
+def bot(fake: FakeSession) -> Bot:
+    return Bot("42:TEST", session=fake)
+
+
+@pytest.fixture(scope="session")
+def _dispatcher():
+    # Роутеры модульные — диспетчер один на весь прогон
+    return create_dispatcher()
+
+
+@pytest.fixture
+def dp(_dispatcher, session_factory, clock) -> Feeder:
+    _dispatcher.fsm.storage = MemoryStorage()  # FSM не протекает между тестами
+    deps = {"session_factory": session_factory, "clock": clock, "settings": make_settings()}
+    return Feeder(_dispatcher, deps)

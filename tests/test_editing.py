@@ -1,0 +1,148 @@
+"""Неделя, все пары, архив, изменение и удаление записей."""
+
+from datetime import datetime, time
+
+import pytest
+from sqlalchemy import func, select
+
+from bot import texts
+from bot.db.models import FORMAT_OFFLINE, FORMAT_ONLINE, Deadline, Discipline, Lesson, User
+from bot.keyboards.callbacks import Act, Item, Nav, Section
+from tests.tg import ADMIN_ID, STUDENT_ID, Person, make_admin
+
+# Часы в conftest: среда 21.10.2026 12:00 (МСК)
+
+
+@pytest.fixture
+async def admin(dp, bot, fake, session_factory) -> Person:
+    person = Person(ADMIN_ID, dp, bot, fake)
+    await person.say("/start")
+    await make_admin(session_factory, ADMIN_ID)
+    return person
+
+
+@pytest.fixture
+async def student(dp, bot, fake) -> Person:
+    person = Person(STUDENT_ID, dp, bot, fake)
+    await person.say("/start")
+    return person
+
+
+@pytest.fixture
+async def db(session_factory, clock, admin):
+    """Матан (пара в Пн 9:00, очно) и Физика; дедлайны: будущий и архивный."""
+    async with session_factory() as session:
+        author = await session.scalar(select(User).where(User.telegram_id == ADMIN_ID))
+        matan = Discipline(
+            name="Матан", name_key="матан", teacher="Иванов И.И.", created_at=clock.utcnow()
+        )
+        physics = Discipline(name="Физика", name_key="физика", created_at=clock.utcnow())
+        session.add_all([matan, physics])
+        await session.flush()
+        session.add_all(
+            [
+                Lesson(
+                    discipline_id=matan.id,
+                    weekday=1,
+                    start_time=time(9),
+                    end_time=time(10, 30),
+                    format=FORMAT_OFFLINE,
+                    room="301",
+                    created_at=clock.utcnow(),
+                ),
+                Deadline(
+                    discipline_id=matan.id,
+                    title="Лаба 3",
+                    due_at=clock.to_utc(datetime(2026, 10, 30, 18)),
+                    created_by=author.id,
+                    created_at=clock.utcnow(),
+                ),
+                Deadline(
+                    discipline_id=physics.id,
+                    title="Реферат",
+                    due_at=clock.to_utc(datetime(2026, 10, 1, 23, 59)),
+                    created_by=author.id,
+                    created_at=clock.utcnow(),
+                ),
+            ]
+        )
+        await session.commit()
+        return {"matan": matan.id, "physics": physics.id}
+
+
+async def get(session_factory, model, **where):
+    async with session_factory() as session:
+        query = select(model).filter_by(**where)
+        return await session.scalar(query)
+
+
+async def count(session_factory, model) -> int:
+    async with session_factory() as session:
+        return await session.scalar(select(func.count()).select_from(model))
+
+
+# --- Просмотр ---
+
+
+
+
+
+
+
+
+async def test_all_lessons_admin_only(admin, student, db):
+    await admin.press(texts.BTN_SCHEDULE)
+    await admin.press(texts.BTN_ALL_LESSONS)
+    card = await admin.press("Пн 09:00 — Матан")
+    assert "Понедельник" in card and texts.BTN_DELETE in admin.buttons
+
+    before = student.screen
+    await student.press_data(Nav(section=Section.lessons).pack())
+    assert student.screen == before  # студенту список не показывается
+
+
+
+
+# --- Удаление ---
+
+
+async def test_delete_discipline_with_links_refused(admin, session_factory, db):
+    await admin.press_data(Act(section=Section.disc, action="del", id=db["matan"]).pack())
+    assert "пар: 1" in admin.screen and "дедлайнов (включая архив): 1" in admin.screen
+    assert await count(session_factory, Discipline) == 2
+
+
+async def test_delete_flow(admin, session_factory, db):
+    async with session_factory() as session:
+        free = Discipline(name="Химия", name_key="химия", created_at=datetime(2026, 10, 1))
+        session.add(free)
+        await session.commit()
+    await admin.press_data(Item(section=Section.disc, id=free.id).pack())
+    await admin.press(texts.BTN_DELETE)
+    assert await admin.press(texts.BTN_NO) != texts.DELETED  # «Нет» — назад к карточке
+    await admin.press(texts.BTN_DELETE)
+    assert await admin.press(texts.BTN_YES_DELETE) == texts.DELETED
+    assert await get(session_factory, Discipline, id=free.id) is None
+
+    lesson = await get(session_factory, Lesson, weekday=1)
+    await admin.press_data(Act(section=Section.lessons, action="del", id=lesson.id).pack())
+    assert await admin.press(texts.BTN_YES_DELETE) == texts.DELETED
+    deadline = await get(session_factory, Deadline, title="Лаба 3")
+    await admin.press_data(Act(section=Section.deadline, action="del", id=deadline.id).pack())
+    assert "Лаба 3" in admin.screen
+    await admin.press(texts.BTN_YES_DELETE)
+    assert (await count(session_factory, Lesson), await count(session_factory, Deadline)) == (0, 1)
+
+
+async def test_student_cannot_delete(student, session_factory, db):
+    await student.press_data(Act(section=Section.lessons, action="del_yes", id=1).pack())
+    assert await count(session_factory, Lesson) == 1
+
+
+# --- Изменение ---
+
+
+async def edit(admin: Person, section: Section, record_id: int, field: str) -> str:
+    return await admin.press_data(
+        Act(section=section, action="field", id=record_id, field=field).pack()
+    )
