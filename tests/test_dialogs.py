@@ -101,8 +101,32 @@ async def test_student_cannot_start_dialog(student, session_factory):
     assert await student.say("Физика") == texts.USE_BUTTONS
 
 
+async def test_add_lesson_and_today(admin, student, session_factory):
+    await add_discipline(admin, "Матан", "Иванов И.И.")
+    await admin.press(texts.BTN_MENU)
+    await admin.press(texts.BTN_SCHEDULE)
+    await admin.press(texts.BTN_ADD)
+    assert await admin.press("Ср") == texts.ASK_TIME
+    assert await admin.say("13:00-12:00") == texts.ERR_TIME_ORDER
+    assert await admin.say("9:00-10:30") == texts.ASK_LESSON_DISCIPLINE
+    assert await admin.press("Матан") == texts.ASK_FORMAT
+    assert await admin.press(texts.BTN_OFFLINE) == texts.ASK_ROOM
+    assert "ауд. 301" in await admin.say("301")
+    assert "Записала" in await admin.press(texts.BTN_SAVE)
+
+    async with session_factory() as session:
+        lesson = await session.scalar(select(Lesson))
+    assert (lesson.weekday, lesson.start_time, lesson.end_time) == (3, time(9), time(10, 30))
+    assert (lesson.format, lesson.room, lesson.link) == (FORMAT_OFFLINE, "301", None)
+
+    await student.press(texts.BTN_SCHEDULE)
+    today = await student.press(texts.BTN_TODAY)
+    assert "09:00–10:30" in today and "Матан" in today and "Иванов И.И." in today
 
 
+async def test_today_empty(student):
+    await student.press(texts.BTN_SCHEDULE)
+    assert await student.press(texts.BTN_TODAY) == texts.NO_LESSONS_TODAY
 
 
 async def _start_lesson(admin: Person, weekday: str, hours: str, discipline: str) -> str:

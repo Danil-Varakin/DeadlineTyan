@@ -34,7 +34,15 @@ async def schedule_menu(call: CallbackQuery, user: User) -> None:
     await show(call, texts.SCHEDULE_TITLE, builders.schedule_menu(user.is_admin))
 
 
-@router.callback_query(Nav.filter(F.section.in_({Section.today, Section.week})))
+@router.callback_query(Nav.filter(F.section == Section.today))
+async def today(call: CallbackQuery, session: AsyncSession, clock: Clock) -> None:
+    weekday = clock.now().isoweekday()
+    lessons = await lessons_repo.list_by_weekday(session, weekday)
+    text = texts.today_schedule(weekday, lessons) if lessons else texts.NO_LESSONS_TODAY
+    await show(call, text, builders.after_dialog(Section.sched))
+
+
+@router.callback_query(Nav.filter(F.section == Section.week))
 async def not_ready(call: CallbackQuery) -> None:
     await call.answer(texts.COMING_SOON, show_alert=True)
 
