@@ -300,9 +300,18 @@ def deadline_card(deadline: Deadline, due: datetime, urgency: str | None) -> str
 # --- Напоминания в группу ---
 
 
+WEEK_TITLE = "🗓 <b>Расписание на неделю</b>"
+NO_LESSONS_DAY = "пар нет"
 ALL_LESSONS_TITLE = "📋 <b>Все пары</b>\nВыбери пару, чтобы изменить или удалить."
 ALL_LESSONS_EMPTY = "📋 Пар пока нет. Добавь первую!"
 LESSON_NOT_FOUND = "Ой, такой пары уже нет. Наверное, её только что удалили."
+
+
+def week_day(weekday: int, lessons: list[Lesson]) -> str:
+    header = f"<b>{WEEKDAYS_FULL[weekday]}</b>"
+    if not lessons:
+        return f"{header}\n{NO_LESSONS_DAY}"
+    return "\n\n".join([header, *(lesson_block(lesson) for lesson in lessons)])
 
 
 def lesson_with_discipline(lesson: Lesson) -> str:

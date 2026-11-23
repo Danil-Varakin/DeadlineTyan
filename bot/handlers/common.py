@@ -27,3 +27,30 @@ async def show(
     elif event.bot is not None:
         await event.bot.send_message(event.from_user.id, text, reply_markup=markup)
     await event.answer()
+
+
+TELEGRAM_LIMIT = 4096
+
+
+def split_blocks(blocks: list[str], limit: int = TELEGRAM_LIMIT, sep: str = "\n\n") -> list[str]:
+    """Склеить блоки в сообщения не длиннее limit, не разрывая блок."""
+    chunks: list[str] = []
+    for block in blocks:
+        if chunks and len(chunks[-1]) + len(sep) + len(block) <= limit:
+            chunks[-1] += sep + block
+        else:
+            chunks.append(block[:limit])
+    return chunks
+
+
+async def show_long(
+    call: CallbackQuery, chunks: list[str], markup: InlineKeyboardMarkup | None = None
+) -> None:
+    """Первая часть — в сообщение-меню, остальные — новыми сообщениями; кнопки под последней."""
+    if len(chunks) == 1:
+        await show(call, chunks[0], markup)
+        return
+    await show(call, chunks[0])
+    if isinstance(call.message, Message):
+        for i, chunk in enumerate(chunks[1:], start=2):
+            await call.message.answer(chunk, reply_markup=markup if i == len(chunks) else None)
