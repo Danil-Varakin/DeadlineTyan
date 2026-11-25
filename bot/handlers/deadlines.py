@@ -41,14 +41,19 @@ async def actual_list(
     call: CallbackQuery, callback_data: Nav, session: AsyncSession, clock: Clock, settings: Settings
 ) -> None:
     items = []
-    for deadline in await deadlines_repo.list_actual(session, clock.utcnow()):
+    now = clock.utcnow()
+    upcoming = await deadlines_repo.list_actual(session, now)
+    archived = await deadlines_repo.list_archive(session, now)
+    for deadline in [*reversed(archived), *upcoming]:
         due = clock.to_local(deadline.due_at)
-        items.append((deadline.id, texts.deadline_button(deadline.title, due, None)))
+        label = texts.deadline_button(deadline.title, due, None)
+        teacher = deadline.discipline.teacher or texts.TEACHER_UNKNOWN
+        items.append((deadline.id, f"{label} · {deadline.discipline.name} · {teacher}"))
     if not items:
         await show(call, texts.DEADLINES_ACTUAL_EMPTY, builders.back_to(Section.dl_menu))
         return
     page = paginate(items, callback_data.page)
-    await show(call, texts.DEADLINES_ACTUAL_TITLE, builders.deadlines_list(page, Section.deadline))
+    await show(call, "📋 Все дедлайны", builders.deadlines_list(page, Section.deadline))
 
 
 @router.callback_query(Nav.filter(F.section == Section.archive))

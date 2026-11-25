@@ -14,7 +14,7 @@ from bot.db.models import FORMAT_OFFLINE, FORMAT_ONLINE, Lesson, User
 from bot.db.repositories import disciplines as disciplines_repo
 from bot.db.repositories import lessons as lessons_repo
 from bot.filters.admin import admin_router
-from bot.handlers.common import show
+from bot.handlers.common import show, show_long, split_blocks
 from bot.handlers.dialogs import start_dialog
 from bot.keyboards import builders
 from bot.keyboards.callbacks import Act, Dlg, Item, Nav, Section
@@ -34,9 +34,23 @@ async def schedule_menu(call: CallbackQuery, user: User) -> None:
     await show(call, texts.SCHEDULE_TITLE, builders.schedule_menu(user.is_admin))
 
 
-@router.callback_query(Nav.filter(F.section.in_({Section.today, Section.week})))
-async def not_ready(call: CallbackQuery) -> None:
-    await call.answer(texts.COMING_SOON, show_alert=True)
+@router.callback_query(Nav.filter(F.section == Section.today))
+async def today(call: CallbackQuery, session: AsyncSession, clock: Clock) -> None:
+    weekday = clock.now().isoweekday()
+    lessons = await lessons_repo.list_by_weekday(session, weekday)
+    text = texts.today_schedule(weekday, lessons) if lessons else texts.NO_LESSONS_TODAY
+    await show(call, text, builders.after_dialog(Section.sched))
+
+
+@router.callback_query(Nav.filter(F.section == Section.week))
+async def week(call: CallbackQuery, session: AsyncSession) -> None:
+    lessons = await lessons_repo.list_all(session)
+    blocks = [texts.WEEK_TITLE] + [
+        texts.week_day(day, [lesson for lesson in lessons if lesson.weekday == day])
+        for day in texts.WEEKDAYS_FULL
+    ]
+    # > 4096 символов — несколько сообщений, день не разрывается
+    await show_long(call, split_blocks(blocks), builders.after_dialog(Section.sched))
 
 
 # --- Все пары и карточка пары (только админ: студенту хватает «сегодня» и «недели») ---

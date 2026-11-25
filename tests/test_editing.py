@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 
 from bot import texts
 from bot.db.models import FORMAT_OFFLINE, FORMAT_ONLINE, Deadline, Discipline, Lesson, User
+from bot.handlers.common import split_blocks
 from bot.keyboards.callbacks import Act, Item, Nav, Section
 from tests.tg import ADMIN_ID, STUDENT_ID, Person, make_admin
 
@@ -84,10 +85,47 @@ async def count(session_factory, model) -> int:
 # --- Просмотр ---
 
 
+def test_split_blocks():
+    assert split_blocks(["a", "b"], limit=10) == ["a\n\nb"]
+    assert split_blocks(["aaaa", "bbbb", "cc"], limit=10) == ["aaaa\n\nbbbb", "cc"]
+    assert all(len(c) <= 4096 for c in split_blocks(["x" * 3000] * 5))
 
 
+async def test_week(student, db):
+    await student.press(texts.BTN_SCHEDULE)
+    week = await student.press(texts.BTN_WEEK)
+    assert "Понедельник" in week and "Матан" in week and "ауд. 301" in week
+    assert week.count(texts.NO_LESSONS_DAY) == 6
 
 
+async def test_long_week_is_split(student, session_factory, clock, db, fake):
+    async with session_factory() as session:
+        for hour in range(8, 22):
+            for minute in (0, 30):
+                discipline = Discipline(
+                    name=f"Дисциплина {hour}:{minute} " + "х" * 150,
+                    name_key=f"д{hour}{minute}",
+                    created_at=clock.utcnow(),
+                )
+                session.add(discipline)
+                await session.flush()
+                session.add(
+                    Lesson(
+                        discipline_id=discipline.id,
+                        weekday=2,
+                        start_time=time(hour, minute),
+                        end_time=time(hour, minute + 20),
+                        format=FORMAT_ONLINE,
+                        link="https://meet.example.com/" + "y" * 100,
+                        created_at=clock.utcnow(),
+                    )
+                )
+        await session.commit()
+    await student.press(texts.BTN_SCHEDULE)
+    calls_before = len(fake.calls)
+    await student.press(texts.BTN_WEEK)
+    shown = [c.text for c in fake.screens(STUDENT_ID)[: len(fake.calls) - calls_before]]
+    assert len(shown) >= 2 and all(len(t) <= 4096 for t in shown)
 
 
 async def test_all_lessons_admin_only(admin, student, db):

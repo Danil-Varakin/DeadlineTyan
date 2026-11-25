@@ -67,10 +67,8 @@ def schedule_menu(is_admin: bool) -> InlineKeyboardMarkup:
 
 def deadlines_menu(is_admin: bool) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    builder.row(
-        _button(texts.BTN_ACTUAL, Nav(section=Section.deadline)),
-        _button(texts.BTN_ARCHIVE, Nav(section=Section.archive)),
-    )
+    if is_admin:
+        builder.row(_button("📋 Все дедлайны", Nav(section=Section.deadline)))
     if is_admin:
         builder.row(_button(texts.BTN_ADD, Act(section=Section.deadline, action="add")))
     builder.row(menu_button())

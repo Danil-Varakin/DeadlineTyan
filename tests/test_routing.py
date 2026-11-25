@@ -45,8 +45,33 @@ async def test_student_sees_no_admin_buttons(dp, bot, fake, session_factory, clo
     assert "Матан" in edits[-1].text
 
 
+async def test_admin_sees_admin_buttons(dp, bot, fake, session_factory):
+    await dp.feed_raw_update(bot, message_update(ADMIN_ID, "/start"))
+    await make_admin(session_factory, ADMIN_ID)
+    await dp.feed_raw_update(bot, callback_update(ADMIN_ID, "nav:s:0:0"))
+
+    datas = [
+        b.callback_data
+        for row in fake.of(EditMessageText)[-1].reply_markup.inline_keyboard
+        for b in row
+    ]
+    assert any(d.startswith("act:") for d in datas)
 
 
 async def test_random_text_gets_hint(dp, bot, fake):
     await dp.feed_raw_update(bot, message_update(STUDENT_ID, "когда сдавать лабу?"))
     assert fake.of(SendMessage)[-1].text == texts.USE_BUTTONS
+
+
+async def test_html_in_name_is_escaped(dp, bot, fake, session_factory, clock):
+    async with session_factory() as session:
+        session.add(
+            Discipline(name="<Лаба & Co>", name_key="<лаба & co>", created_at=clock.utcnow())
+        )
+        await session.commit()
+    await dp.feed_raw_update(bot, message_update(STUDENT_ID, "/start"))
+    await dp.feed_raw_update(
+        bot, callback_update(STUDENT_ID, Item(section=Section.disc, id=1).pack())
+    )
+
+    assert "&lt;Лаба &amp; Co&gt;" in fake.of(EditMessageText)[-1].text
