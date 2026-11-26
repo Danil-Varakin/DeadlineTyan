@@ -292,6 +292,8 @@ def deadline_card(deadline: Deadline, due: datetime, urgency: str | None) -> str
     ]
     if urgency:
         lines.append(URGENCY_LABEL[urgency])
+    else:
+        lines.append("🗄 в архиве")
     if deadline.description:
         lines += ["", f"📝 {q(deadline.description)}"]
     return "\n".join(lines)
