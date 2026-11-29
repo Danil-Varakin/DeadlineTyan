@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.db.models import Deadline
@@ -73,3 +73,30 @@ async def add(session: AsyncSession, deadline: Deadline) -> Deadline:
 async def delete(session: AsyncSession, deadline: Deadline) -> None:
     await session.delete(deadline)
     await session.flush()
+
+
+async def claim_reminder(session: AsyncSession, deadline_id: int, kind: str) -> bool:
+    """Поставить флаг ДО отправки: условный UPDATE не даст отправить дважды.
+
+    kind="1d" ставит оба флага — «за 3 дня» после «за 1 день» уже неактуально.
+    """
+    query = update(Deadline).where(Deadline.id == deadline_id)
+    if kind == "1d":
+        query = query.where(Deadline.reminded_1d.is_(False)).values(
+            reminded_1d=True, reminded_3d=True
+        )
+    else:
+        query = query.where(Deadline.reminded_3d.is_(False)).values(reminded_3d=True)
+    result = await session.execute(query)
+    return result.rowcount == 1
+
+
+async def restore_flags(
+    session: AsyncSession, deadline_id: int, reminded_3d: bool, reminded_1d: bool
+) -> None:
+    """Откат после неудачной отправки — следующая проверка попробует снова."""
+    await session.execute(
+        update(Deadline)
+        .where(Deadline.id == deadline_id)
+        .values(reminded_3d=reminded_3d, reminded_1d=reminded_1d)
+    )
