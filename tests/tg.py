@@ -6,8 +6,10 @@ from typing import Any
 
 from aiogram import Bot
 from aiogram.client.session.base import BaseSession
-from aiogram.methods import EditMessageText, SendMessage, TelegramMethod
+from aiogram.exceptions import TelegramForbiddenError
+from aiogram.methods import EditMessageText, GetMe, SendMessage, TelegramMethod
 from aiogram.types import Chat, InlineKeyboardMarkup, Message
+from aiogram.types import User as TgUser
 from sqlalchemy import select
 
 from bot.config import Settings
@@ -15,6 +17,8 @@ from bot.db.models import User
 
 STUDENT_ID = 1001
 ADMIN_ID = 2002
+GROUP_ID = -1001234567890
+BOT_USERNAME = "deadline_tyan_test_bot"
 _update_ids = count(1)
 
 
@@ -24,8 +28,13 @@ class FakeSession(BaseSession):
     def __init__(self) -> None:
         super().__init__()
         self.calls: list[TelegramMethod] = []
+        self.forbidden_chats: set[int] = set()  # куда боту «нельзя писать»
 
     async def make_request(self, bot: Bot, method: TelegramMethod, timeout: int | None = None):  # noqa: ASYNC109 — сигнатура aiogram
+        if isinstance(method, GetMe):
+            return TgUser(id=42, is_bot=True, first_name="Bot", username=BOT_USERNAME)
+        if isinstance(method, SendMessage) and method.chat_id in self.forbidden_chats:
+            raise TelegramForbiddenError(method=method, message="Forbidden: not enough rights")
         self.calls.append(method)
         if isinstance(method, SendMessage | EditMessageText):
             return Message(
@@ -92,6 +101,21 @@ def message_update(
             length = len(text.split()[0])
             message["entities"] = [{"type": "bot_command", "offset": 0, "length": length}]
     return {"update_id": update_id or next(_update_ids), "message": message}
+
+
+def group_update(user_id: int, text: str, thread_id: int | None = None) -> dict:
+    """Сообщение в группе-форуме; thread_id — тема (None — основной чат)."""
+    message = {
+        "message_id": 5,
+        "date": 1_760_000_000,
+        "chat": {"id": GROUP_ID, "type": "supergroup", "title": "Группа", "is_forum": True},
+        "from": tg_user(user_id),
+        "text": text,
+        "entities": [{"type": "bot_command", "offset": 0, "length": len(text.split()[0])}],
+    }
+    if thread_id is not None:
+        message |= {"message_thread_id": thread_id, "is_topic_message": True}
+    return {"update_id": next(_update_ids), "message": message}
 
 
 def sticker_update(user_id: int) -> dict:
