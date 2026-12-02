@@ -292,6 +292,8 @@ def deadline_card(deadline: Deadline, due: datetime, urgency: str | None) -> str
     ]
     if urgency:
         lines.append(URGENCY_LABEL[urgency])
+    else:
+        lines.append("🗄 в архиве")
     if deadline.description:
         lines += ["", f"📝 {q(deadline.description)}"]
     return "\n".join(lines)
@@ -300,6 +302,57 @@ def deadline_card(deadline: Deadline, due: datetime, urgency: str | None) -> str
 # --- Напоминания в группу ---
 
 
+def plural_days(n: int) -> str:
+    if n % 10 == 1 and n % 100 != 11:
+        return f"{n} день"
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return f"{n} дня"
+    return f"{n} дней"
+
+
+def deadline_reminder(title: str, discipline: str, due: datetime, days: int) -> str:
+    what = f"<b>{q(title)}</b> по {q(discipline)}"
+    if days <= 0:
+        return f"🔴 Сегодня сдача: {what} — до {fmt_time(due.time())}.\nГори-гори, но не сгори! 🔥"
+    if days == 1:
+        return f"🔴 Завтра сдача: {what} — до {fmt_datetime(due)}.\nНе откладывай на ночь! 🌙"
+    return f"🟡 Через {plural_days(days)}: {what} — до {fmt_datetime(due)}.\nСамое время начать 💪"
+
+
+def lesson_reminder(lesson: Lesson, minutes: int) -> str:
+    lines = [
+        f"⏰ Через {minutes} мин пара!",
+        f"🕒 <b>{fmt_time(lesson.start_time)}–{fmt_time(lesson.end_time)}</b> "
+        f"{q(lesson.discipline.name)}",
+    ]
+    if lesson.discipline.teacher:
+        lines.append(f"👩‍🏫 {q(lesson.discipline.teacher)}")
+    lines.append(f"📍 {lesson_place(lesson)}")
+    return "\n".join(lines)
+
+
+# --- Привязка к теме группы ---
+TOPIC_SET = "📌 Готово! Теперь напоминания о парах и дедлайнах буду присылать сюда."
+CHAT_SET = "📌 Готово! Теперь напоминания буду присылать в этот чат."
+
+
+def topic_failed(chat_title: str | None) -> str:
+    where = f"в «{q(chat_title)}»" if chat_title else "в группу"
+    return (
+        f"😢 Не могу писать {where} — похоже, у меня нет права отправлять сообщения "
+        "в эту тему. Выдай мне права и повтори /set_topic. Старую настройку я не трогала."
+    )
+
+
+def set_topic_help(bot_username: str) -> str:
+    return (
+        "Чтобы я присылала напоминания в группу:\n"
+        "1. Добавь меня в группу (лучше админом — так я точно увижу команду).\n"
+        f"2. В нужной теме отправь <code>/set_topic@{q(bot_username)}</code>."
+    )
+
+
+# --- Расписание: неделя, все пары, карточка пары ---
 WEEK_TITLE = "🗓 <b>Расписание на неделю</b>"
 NO_LESSONS_DAY = "пар нет"
 ALL_LESSONS_TITLE = "📋 <b>Все пары</b>\nВыбери пару, чтобы изменить или удалить."

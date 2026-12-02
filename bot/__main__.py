@@ -15,7 +15,10 @@ from bot.db.base import create_engine, create_session_factory
 from bot.db.repositories import users
 from bot.dispatcher import create_dispatcher
 from bot.logging_setup import setup_logging
+from bot.notifier import TelegramNotifier
+from bot.scheduler.setup import create_scheduler
 from bot.services.clock import Clock
+from bot.services.reminders import Reminders
 
 log = logging.getLogger("bot")
 
@@ -49,9 +52,18 @@ async def main() -> None:
         ),
     )
     dp = create_dispatcher(session_factory=session_factory, clock=clock, settings=settings)
+
+    reminders = Reminders(
+        session_factory, clock, TelegramNotifier(bot), settings.lesson_remind_minutes
+    )
+    scheduler = create_scheduler(
+        reminders, settings.timezone, settings.deadline_check_time, clock.now()
+    )
+    scheduler.start()
     try:
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
+        scheduler.shutdown(wait=False)
         await bot.session.close()
         await engine.dispose()
         log.info("Остановлена")

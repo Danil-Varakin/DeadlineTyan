@@ -179,6 +179,27 @@ async def _add_deadline(admin: Person, discipline: str, title: str, due: str) ->
     return await admin.say(due)
 
 
+async def test_add_deadline_flags_and_list(admin, student, session_factory):
+    await add_discipline(admin, "Матан")
+    assert await _add_deadline(admin, "Матан", "Лаба 3", "31.02.2026") == texts.ERR_DATE_INVALID
+    assert await admin.say("20.10.2026") == texts.ERR_DATE_PAST
+    assert await admin.say("23.10.2026 18:00") == texts.ASK_DESCRIPTION
+    summary = await admin.say("https://lms.example.com/lab3")
+    assert "23.10.2026 18:00" in summary
+    saved = await admin.press(texts.BTN_SAVE)
+    assert "Лаба 3" in saved and "Не подведи" in saved
+
+    async with session_factory() as session:
+        deadline = await session.scalar(select(Deadline))
+    assert deadline.due_at == datetime(2026, 10, 23, 15, 0)  # хранится в UTC
+    assert (deadline.reminded_3d, deadline.reminded_1d) == (True, False)  # d=2
+
+    await student.press(texts.BTN_DEADLINES)
+    await student.press(texts.BTN_ACTUAL)
+    assert any(b.startswith("🟡 Лаба 3 — 23.10.2026 18:00") for b in student.buttons)
+    card = await student.press(next(b for b in student.buttons if "Лаба 3" in b))
+    assert "🟡 скоро" in card and "lms.example.com" in card
+    assert texts.BTN_EDIT not in student.buttons
 
 
 async def test_deadline_duplicates(admin, session_factory):
@@ -195,3 +216,8 @@ async def test_deadline_duplicates(admin, session_factory):
     await admin.press(texts.BTN_SKIP)
     await admin.press(texts.BTN_SAVE)
     assert await count(session_factory, Deadline) == 2
+
+
+async def test_deadlines_empty(student):
+    await student.press(texts.BTN_DEADLINES)
+    assert await student.press(texts.BTN_ACTUAL) == texts.DEADLINES_ACTUAL_EMPTY

@@ -17,3 +17,5 @@ def setup_logging(log_dir: str, level: int = logging.INFO) -> None:
     logging.basicConfig(level=level, format=FORMAT, handlers=[file_handler, stream_handler])
     # aiogram пишет каждый апдейт на INFO — для журнала это шум
     logging.getLogger("aiogram.event").setLevel(logging.WARNING)
+    # Минутный тик иначе пишет две строки в минуту
+    logging.getLogger("apscheduler").setLevel(logging.WARNING)
