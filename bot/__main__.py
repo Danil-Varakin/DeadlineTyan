@@ -54,7 +54,11 @@ async def main() -> None:
     dp = create_dispatcher(session_factory=session_factory, clock=clock, settings=settings)
 
     reminders = Reminders(
-        session_factory, clock, TelegramNotifier(bot), settings.lesson_remind_minutes
+        session_factory,
+        clock,
+        TelegramNotifier(bot),
+        settings.lesson_remind_minutes,
+        allowed_group_id=settings.allowed_group_id,
     )
     scheduler = create_scheduler(
         reminders, settings.timezone, settings.deadline_check_time, clock.now()

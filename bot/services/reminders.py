@@ -46,19 +46,28 @@ class Reminders:
         clock: Clock,
         notify: Notifier,
         lesson_remind_minutes: int,
+        *,
+        allowed_group_id: int | None,
     ) -> None:
         self.session_factory = session_factory
         self.clock = clock
         self.notify = notify
+        self.allowed_group_id = allowed_group_id
         self.window = timedelta(minutes=lesson_remind_minutes)
         self._deadlines_lock = asyncio.Lock()  # догоняющий запуск и cron не пересекутся
         self._lessons_lock = asyncio.Lock()
 
     async def _target(self) -> NotifyTarget | None:
+        if self.allowed_group_id is None:
+            log.warning("Разрешённая группа не настроена (ALLOWED_GROUP_ID)")
+            return None
         async with self.session_factory() as session:
             target = await settings_repo.get_notify_target(session)
         if target is None:
             log.warning("Чат для уведомлений не настроен (/set_topic) — напоминания не отправлены")
+        elif target.chat_id != self.allowed_group_id:
+            log.warning("Чат для уведомлений не совпадает с ALLOWED_GROUP_ID. Повторите /set_topic")
+            return None
         return target
 
     async def deadlines(self) -> int:

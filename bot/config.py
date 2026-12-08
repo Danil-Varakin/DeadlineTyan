@@ -5,7 +5,7 @@ from functools import lru_cache
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from pydantic import SecretStr, field_validator
+from pydantic import NegativeInt, PositiveInt, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,7 +32,9 @@ class Settings(DbSettings):
     urgency_high_days: int = 1
     urgency_medium_days: int = 7
 
-    initial_admin_ids: list[int] = []  # выставить is_admin при старте
+    initial_admin_ids: list[PositiveInt] = []  # выставить is_admin при старте
+    allowed_user_ids: list[PositiveInt] = []
+    allowed_group_id: NegativeInt | None = None
     log_dir: str = "logs"
 
     @field_validator("timezone")

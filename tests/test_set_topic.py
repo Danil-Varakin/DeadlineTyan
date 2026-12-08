@@ -55,7 +55,7 @@ async def test_student_refused(dp, bot, fake, session_factory):
 async def test_unknown_user_refused_and_not_registered(dp, bot, fake, session_factory):
     await dp.feed_raw_update(bot, group_update(999, COMMAND))
     assert await target(session_factory) is None
-    assert fake.of(SendMessage)[-1].text == texts.ADMIN_ONLY
+    assert fake.of(SendMessage) == []
 
 
 async def test_no_rights_keeps_old_target_and_dms_admin(dp, bot, fake, session_factory):

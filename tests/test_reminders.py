@@ -34,7 +34,9 @@ def notifier() -> FakeNotifier:
 
 @pytest.fixture
 def reminders(session_factory, clock, notifier) -> Reminders:
-    return Reminders(session_factory, clock, notifier, lesson_remind_minutes=15)
+    return Reminders(
+        session_factory, clock, notifier, lesson_remind_minutes=15, allowed_group_id=TARGET.chat_id
+    )
 
 
 @pytest.fixture
@@ -164,6 +166,19 @@ async def test_no_target_no_messages(reminders, notifier, session_factory, clock
     at(clock, 2026, 10, 21, 9, 0)
     assert await reminders.deadlines() == 0
     assert notifier.sent == []
+
+
+@pytest.mark.parametrize("allowed_group_id", [None, -100501])
+async def test_stale_target_outside_allowed_group_is_ignored(
+    reminders, notifier, session_factory, clock, setup_db, allowed_group_id
+):
+    reminders.allowed_group_id = allowed_group_id
+    deadline_id = await add_deadline(session_factory, clock, setup_db, datetime(2026, 10, 24, 18))
+    at(clock, 2026, 10, 21, 9)
+
+    assert await reminders.deadlines() == 0
+    assert notifier.sent == []
+    assert await flags(session_factory, deadline_id) == (False, False)
 
 
 # --- Пары ---
