@@ -8,6 +8,7 @@ from bot.handlers import (
     editing,
     errors,
     fallback,
+    group,
     schedule,
     start,
 )
@@ -17,6 +18,7 @@ router = Router(name="root")
 # админские действия и отказ → fallback последним
 router.include_routers(
     errors.router,
+    group.router,
     start.router,
     disciplines.router,
     schedule.router,

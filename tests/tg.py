@@ -78,7 +78,12 @@ class Feeder:
 
 
 def make_settings() -> Settings:
-    return Settings(bot_token="42:TEST", _env_file=None)
+    return Settings(
+        bot_token="42:TEST",
+        allowed_user_ids=[STUDENT_ID, ADMIN_ID],
+        allowed_group_id=GROUP_ID,
+        _env_file=None,
+    )
 
 
 def tg_user(user_id: int) -> dict:

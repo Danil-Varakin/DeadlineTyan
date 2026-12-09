@@ -21,8 +21,25 @@ async def test_start_registers_once_and_shows_main_menu(dp, bot, fake, session_f
     assert buttons == [texts.BTN_DISCIPLINES, texts.BTN_SCHEDULE, texts.BTN_DEADLINES]
 
 
+async def test_student_forged_admin_callback_is_denied(dp, bot, fake):
+    await dp.feed_raw_update(bot, message_update(STUDENT_ID, "/start"))
+    forged = Act(section=Section.disc, action="del", id=1).pack()
+    await dp.feed_raw_update(bot, callback_update(STUDENT_ID, forged))
+
+    answers = fake.of(AnswerCallbackQuery)
+    assert answers[-1].text == texts.ADMIN_ONLY
 
 
+async def test_admin_flag_change_applies_without_restart(dp, bot, fake, session_factory):
+    await dp.feed_raw_update(bot, message_update(ADMIN_ID, "/start"))
+    await make_admin(session_factory, ADMIN_ID)
+    await dp.feed_raw_update(
+        bot, callback_update(ADMIN_ID, Act(section=Section.disc, action="del", id=1).pack())
+    )
+
+    # Админское действие дошло до обработчика: записи с id=1 нет — так и отвечаем
+    assert fake.of(AnswerCallbackQuery)[-1].text != texts.ADMIN_ONLY
+    assert fake.last_screen(ADMIN_ID).text == texts.DISCIPLINE_NOT_FOUND
 
 
 async def test_student_sees_no_admin_buttons(dp, bot, fake, session_factory, clock):
