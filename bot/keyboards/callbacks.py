@@ -16,6 +16,7 @@ class Section(StrEnum):
     dl_menu = "dm"
     deadline = "dl"  # актуальные дедлайны
     archive = "ar"
+    archive_filter = "af"
 
 
 class Nav(CallbackData, prefix="nav"):
@@ -37,7 +38,7 @@ class Act(CallbackData, prefix="act"):
     """Админские действия. Любой Act от не-админа отклоняется."""
 
     section: Section
-    action: str  # add / edit / del / del_yes / field
+    action: str  # add / edit / field / del / del_yes
     id: int = 0
     field: str = ""
 

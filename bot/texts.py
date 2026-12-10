@@ -413,3 +413,29 @@ def discipline_has_links(name: str, lessons: int, deadlines: int) -> str:
 
 
 # --- Изменение ---
+BTN_CLEAR = "🧹 Убрать"
+EDIT_SAVED = "Сохранила! ✨"
+NOTHING = "—"
+
+FIELD_LABELS = {
+    "name": "Название",
+    "teacher": "Преподаватель",
+    "weekday": "День",
+    "time": "Время",
+    "discipline": "Дисциплина",
+    "format": "Формат",
+    "place": "Аудитория или ссылка",
+    "title": "Название",
+    "due": "Срок",
+    "description": "Описание",
+}
+ASK_TEACHER_EDIT = "Напиши ФИО преподавателя или нажми «Убрать»."
+ASK_DESCRIPTION_EDIT = "Напиши новое описание или нажми «Убрать»."
+
+
+def edit_choose_field(title: str) -> str:
+    return f"✏️ Что меняем в «{title}»?"
+
+
+def edit_summary(field: str, old: str, new: str) -> str:
+    return f"Проверь, всё верно?\n\n<b>{FIELD_LABELS[field]}</b>\nБыло: {old}\nСтало: {new}"

@@ -26,6 +26,15 @@ class AddDeadline(StatesGroup):
     confirm = State()
 
 
+class EditField(StatesGroup):
+    """Один сценарий изменения для всех сущностей: поле → ввод → «было → стало»."""
+
+    value = State()  # ввод текстом
+    choice = State()  # выбор кнопкой (день, дисциплина, формат)
+    conflict = State()  # предупреждение с «Сохранить всё равно»
+    confirm = State()
+
+
 # Шаги, где ответ — только кнопкой: текст на них отклоняется с подсказкой
 BUTTON_STATES = {
     AddDiscipline.confirm.state,
@@ -37,4 +46,7 @@ BUTTON_STATES = {
     AddDeadline.discipline.state,
     AddDeadline.similar.state,
     AddDeadline.confirm.state,
+    EditField.choice.state,
+    EditField.conflict.state,
+    EditField.confirm.state,
 }
