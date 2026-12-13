@@ -223,6 +223,34 @@ def lesson_card(lesson_id: int) -> InlineKeyboardMarkup:
     )
 
 
+# --- Архив ---
+
+
+def archive_list(page: Page[tuple[int, str]], disc: int) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for deadline_id, label in page.items:
+        builder.row(_button(label, Item(section=Section.archive, id=deadline_id)))
+    if row := pagination_row(page, lambda p: Nav(section=Section.archive, page=p, disc=disc)):
+        builder.row(*row)
+    builder.row(_button(texts.BTN_FILTER, Nav(section=Section.archive_filter)))
+    builder.row(_button(texts.BTN_BACK, Nav(section=Section.dl_menu)))
+    return builder.as_markup()
+
+
+def archive_filter(disciplines: list[Discipline]) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for discipline in disciplines:
+        builder.button(
+            text=discipline.name, callback_data=Nav(section=Section.archive, disc=discipline.id)
+        )
+    builder.adjust(2)
+    builder.row(_button(texts.BTN_ALL, Nav(section=Section.archive)))
+    return builder.as_markup()
+
+
+# --- Удаление и изменение ---
+
+
 def card_button(section: Section, record_id: int) -> InlineKeyboardButton:
     return _button(texts.BTN_BACK, Item(section=section, id=record_id))
 

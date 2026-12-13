@@ -139,6 +139,20 @@ async def test_all_lessons_admin_only(admin, student, db):
     assert student.screen == before  # студенту список не показывается
 
 
+async def test_archive_and_filter(student, db):
+    await student.press(texts.BTN_DEADLINES)
+    archive = await student.press(texts.BTN_ARCHIVE)
+    assert archive == texts.ARCHIVE_TITLE
+    assert any("Реферат" in b for b in student.buttons)
+    assert not any("Лаба 3" in b for b in student.buttons)
+    card = await student.press(next(b for b in student.buttons if "Реферат" in b))
+    assert "в архиве" in card
+
+    await student.press(texts.BTN_BACK)
+    await student.press(texts.BTN_FILTER)
+    assert await student.press("Матан") == texts.ARCHIVE_EMPTY
+    await student.press(texts.BTN_FILTER)
+    assert "Физика" in await student.press("Физика")
 
 
 # --- Удаление ---
