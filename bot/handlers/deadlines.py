@@ -54,11 +54,34 @@ async def actual_list(
 
 
 @router.callback_query(Nav.filter(F.section == Section.archive))
-async def not_ready(call: CallbackQuery) -> None:
-    await call.answer(texts.COMING_SOON, show_alert=True)
+async def archive_list(
+    call: CallbackQuery, callback_data: Nav, session: AsyncSession, clock: Clock
+) -> None:
+    discipline = None
+    if callback_data.disc:
+        discipline = await disciplines_repo.get(session, callback_data.disc)
+    archived = await deadlines_repo.list_archive(
+        session, clock.utcnow(), discipline.id if discipline else None
+    )
+    items = [
+        (d.id, texts.deadline_button(d.title, clock.to_local(d.due_at), None)) for d in archived
+    ]
+    title = texts.archive_title(discipline.name if discipline else None)
+    page = paginate(items, callback_data.page)
+    await show(
+        call,
+        title if items else texts.ARCHIVE_EMPTY,
+        builders.archive_list(page, discipline.id if discipline else 0),
+    )
 
 
-@router.callback_query(Item.filter(F.section == Section.deadline))
+@router.callback_query(Nav.filter(F.section == Section.archive_filter))
+async def archive_filter(call: CallbackQuery, session: AsyncSession) -> None:
+    disciplines = await disciplines_repo.list_all(session)
+    await show(call, texts.ARCHIVE_FILTER_TITLE, builders.archive_filter(disciplines))
+
+
+@router.callback_query(Item.filter(F.section.in_({Section.deadline, Section.archive})))
 async def deadline_card(
     call: CallbackQuery,
     callback_data: Item,
@@ -68,15 +91,16 @@ async def deadline_card(
     settings: Settings,
 ) -> None:
     deadline = await deadlines_repo.get(session, callback_data.id)
+    back = callback_data.section  # вернуться туда, откуда открыли: актуальные или архив
     if deadline is None:
-        await show(call, texts.DEADLINE_NOT_FOUND, builders.back_to(Section.deadline))
+        await show(call, texts.DEADLINE_NOT_FOUND, builders.back_to(back))
         return
     due = clock.to_local(deadline.due_at)
     level = urgency(due, clock.now(), settings.urgency_high_days, settings.urgency_medium_days)
     await show(
         call,
         texts.deadline_card(deadline, due, level),
-        builders.deadline_card(deadline.id, Section.deadline, user.is_admin),
+        builders.deadline_card(deadline.id, back, user.is_admin),
     )
 
 

@@ -44,6 +44,7 @@ def discipline_card(discipline_id: int, is_admin: bool) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     if is_admin:
         builder.row(
+            _button(texts.BTN_EDIT, Act(section=Section.disc, action="edit", id=discipline_id)),
             _button(texts.BTN_DELETE, Act(section=Section.disc, action="del", id=discipline_id)),
         )
     builder.row(_button(texts.BTN_BACK, Nav(section=Section.disc)))
@@ -188,6 +189,7 @@ def deadline_card(deadline_id: int, back: Section, is_admin: bool) -> InlineKeyb
     builder = InlineKeyboardBuilder()
     if is_admin:
         builder.row(
+            _button(texts.BTN_EDIT, Act(section=Section.deadline, action="edit", id=deadline_id)),
             _button(texts.BTN_DELETE, Act(section=Section.deadline, action="del", id=deadline_id)),
         )
     builder.row(_button(texts.BTN_BACK, Nav(section=back)))
@@ -213,11 +215,40 @@ def lesson_card(lesson_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
+                _button(texts.BTN_EDIT, Act(section=Section.lessons, action="edit", id=lesson_id)),
                 _button(texts.BTN_DELETE, Act(section=Section.lessons, action="del", id=lesson_id)),
             ],
             [_button(texts.BTN_BACK, Nav(section=Section.lessons))],
         ]
     )
+
+
+# --- Архив ---
+
+
+def archive_list(page: Page[tuple[int, str]], disc: int) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for deadline_id, label in page.items:
+        builder.row(_button(label, Item(section=Section.archive, id=deadline_id)))
+    if row := pagination_row(page, lambda p: Nav(section=Section.archive, page=p, disc=disc)):
+        builder.row(*row)
+    builder.row(_button(texts.BTN_FILTER, Nav(section=Section.archive_filter)))
+    builder.row(_button(texts.BTN_BACK, Nav(section=Section.dl_menu)))
+    return builder.as_markup()
+
+
+def archive_filter(disciplines: list[Discipline]) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for discipline in disciplines:
+        builder.button(
+            text=discipline.name, callback_data=Nav(section=Section.archive, disc=discipline.id)
+        )
+    builder.adjust(2)
+    builder.row(_button(texts.BTN_ALL, Nav(section=Section.archive)))
+    return builder.as_markup()
+
+
+# --- Удаление и изменение ---
 
 
 def card_button(section: Section, record_id: int) -> InlineKeyboardButton:
@@ -235,5 +266,32 @@ def confirm_delete(section: Section, record_id: int) -> InlineKeyboardMarkup:
                 _button(texts.BTN_YES_DELETE, Act(section=section, action="del_yes", id=record_id)),
                 _button(texts.BTN_NO, Item(section=section, id=record_id)),
             ]
+        ]
+    )
+
+
+def edit_fields(section: Section, record_id: int, fields: list[str]) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for field in fields:
+        builder.button(
+            text=texts.FIELD_LABELS[field],
+            callback_data=Act(section=section, action="field", id=record_id, field=field),
+        )
+    builder.adjust(2)
+    builder.row(card_button(section, record_id))
+    return builder.as_markup()
+
+
+def clear_cancel() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[_dlg(texts.BTN_CLEAR, "skip"), _dlg(texts.BTN_CANCEL, "cancel")]]
+    )
+
+
+def save_anyway() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [_dlg(texts.BTN_SAVE_ANYWAY, "anyway")],
+            [_dlg(texts.BTN_CANCEL, "cancel")],
         ]
     )

@@ -383,6 +383,20 @@ def lesson_card(lesson: Lesson) -> str:
 
 
 # --- Архив ---
+ARCHIVE_TITLE = "🗄 <b>Архив дедлайнов</b>\nОт новых к старым."
+ARCHIVE_EMPTY = "🗄 В архиве пусто."
+ARCHIVE_FILTER_TITLE = "По какой дисциплине показать архив?"
+BTN_FILTER = "🔎 По дисциплине"
+BTN_ALL = "📚 Все дисциплины"
+
+
+def archive_title(discipline: str | None) -> str:
+    if discipline is None:
+        return ARCHIVE_TITLE
+    return f"🗄 <b>Архив: {q(discipline)}</b>\nОт новых к старым."
+
+
+# --- Удаление ---
 BTN_YES_DELETE = "🗑 Да, удалить"
 BTN_NO = "↩️ Нет"
 DELETED = "Удалено! Этой записи больше нет, как и моих нервов после сессии 🫠"
@@ -413,3 +427,29 @@ def discipline_has_links(name: str, lessons: int, deadlines: int) -> str:
 
 
 # --- Изменение ---
+BTN_CLEAR = "🧹 Убрать"
+EDIT_SAVED = "Сохранила! ✨"
+NOTHING = "—"
+
+FIELD_LABELS = {
+    "name": "Название",
+    "teacher": "Преподаватель",
+    "weekday": "День",
+    "time": "Время",
+    "discipline": "Дисциплина",
+    "format": "Формат",
+    "place": "Аудитория или ссылка",
+    "title": "Название",
+    "due": "Срок",
+    "description": "Описание",
+}
+ASK_TEACHER_EDIT = "Напиши ФИО преподавателя или нажми «Убрать»."
+ASK_DESCRIPTION_EDIT = "Напиши новое описание или нажми «Убрать»."
+
+
+def edit_choose_field(title: str) -> str:
+    return f"✏️ Что меняем в «{title}»?"
+
+
+def edit_summary(field: str, old: str, new: str) -> str:
+    return f"Проверь, всё верно?\n\n<b>{FIELD_LABELS[field]}</b>\nБыло: {old}\nСтало: {new}"
